@@ -79,6 +79,12 @@ def build_map_df(d):
             })
     return pd.DataFrame(rows)
 
+# BARU: Tier Media ditentukan otomatis dari nama media (tier yang paling sering muncul di dataset)
+@st.cache_data
+def build_media_tier(d):
+    tmp = d.assign(_m=d["Media"].astype(str).str.strip().str.lower())
+    return tmp.groupby("_m")["Tier Media"].agg(lambda x: x.mode().iloc[0]).to_dict()
+
 bundle = get_bundle()
 model_clf = bundle["model"]  # Random Forest (hasil oversampling)
 class_names = bundle["label_encoder"].inverse_transform(model_clf.classes_)
@@ -86,6 +92,7 @@ media_freq = bundle["media_freq"]
 media_freq_lower = {str(k).strip().lower(): v for k, v in media_freq.items()}
 df = get_df()
 map_df = build_map_df(df)
+media_tier = build_media_tier(df)  # BARU
 
 KEYWORDS = {
     "kw_karhutla": r"karhutla|kebakaran hutan|kebakaran lahan",
@@ -197,8 +204,7 @@ with i1:
     st.subheader("Input Atribut Berita")
     with st.form("form_pred"):
         title_in = st.text_input("Title", "Polda Kalbar Tingkatkan Patroli Cegah Karhutla")
-        frame_in = st.selectbox("Frame_Category", bundle["frame_options"], help="Hanya sebagai konteks; tidak dipakai oleh model Random Forest ini.")
-        tier_in = st.selectbox("Tier Media", bundle["tier_options"])
+        # Frame_Category dan Tier Media dihapus dari form
         year_in = st.number_input("Year", min_value=2020, max_value=2030, value=2026)
         loc_in = st.text_input("Location", "kalimantan barat")
         c_jam, c_med = st.columns(2)
@@ -211,6 +217,8 @@ with i1:
 with i2:
     st.subheader("Output: News Tone Title (Hasil Prediksi)")
     if submit and not reset:
+        # BARU: tier diambil otomatis dari nama media; default Tier 3 bila media tidak ada di dataset
+        tier_in = media_tier.get(str(media_in).strip().lower(), "Media Tier 3")
         X_in = siapkan_fitur(title_in, year_in, time_in, media_in, tier_in, loc_in)
         proba = model_clf.predict_proba(X_in)[0]
         kelas = class_names
